@@ -20,3 +20,13 @@ function db(){
     }
 
 }
+
+function redirect(string $url, int $statusCode = 302):never {
+    header("Location: $url", true, $statusCode);
+    exit;
+}
+
+function e(string $value):string {
+    return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+db();

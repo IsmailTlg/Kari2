@@ -1,0 +1,38 @@
+body{
+    font-family:sans-serif;
+}
+button {
+    font-family: monospace;
+    font-size: 16px;
+    padding-block: 5px;
+    padding-inline: 20px;
+    border-radius: 3px;
+    border: none;
+    box-shadow: 0 4px 12px 0;
+    background-color: aqua;
+}
+button:hover{
+    opacity: 0.8;
+    cursor: pointer;
+}
+.ajoutBtns{
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    margin-top: 20px;
+    gap: 20px;
+}
+nav{
+    background-color: aqua;
+    font-size:30px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: start;
+    padding-left: 2%;
+    gap: 10px;
+    border-radius: 5px;
+    box-shadow: 0 4px 12px 0;
+}
+    
