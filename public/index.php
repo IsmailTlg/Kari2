@@ -1,5 +1,5 @@
 <?php
-    // Validation, insert, and delete part
+    // Validation, CRUD, and search part
     require_once __DIR__ . '/../config/db.php';
 
     $errors = [];
@@ -58,6 +58,38 @@
                     $errors['db'] = "Impossible d'ajouter le client.";
                 }
             }
+        } elseif ($formType === 'update_client') {
+            $tel = trim($data['telephone'] ?? '');
+            $nom = trim($data['nom'] ?? '');
+            $prenom = trim($data['prenom'] ?? '');
+
+            if ($nom === '' || !preg_match($nomRegex, $nom)) {
+                $errors['nom'] = "nom doit etre entre 2 et 40 caracteres!";
+            }
+            if ($prenom === '' || !preg_match($nomRegex, $prenom)) {
+                $errors['prenom'] = "prenom doit etre entre 2 et 40 caracteres!";
+            }
+
+            if (empty($errors)) {
+                try {
+                    $stmt = $pdo->prepare(
+                        "UPDATE CLIENTS
+                         SET NOM = :nom, PRENOM = :prenom, VILLE = :ville, REMARQUE = :remarque
+                         WHERE TELEPHONE = :tel"
+                    );
+                    $stmt->execute([
+                        ':tel' => $tel,
+                        ':nom' => $nom,
+                        ':prenom' => $prenom,
+                        ':ville' => trim($data['ville'] ?? '') !== '' ? trim($data['ville']) : null,
+                        ':remarque' => trim($data['remarque'] ?? '') !== '' ? trim($data['remarque']) : null,
+                    ]);
+                    $message = "Client mis a jour !";
+                } catch (PDOException $e) {
+                    error_log($e->getMessage());
+                    $errors['db'] = "Impossible de mettre a jour le client.";
+                }
+            }
         } elseif ($formType === 'vehicule') {
             $immat = strtoupper(trim($data['immatriculation'] ?? ''));
             $prix = filter_var(
@@ -98,6 +130,37 @@
                     $errors['db'] = "Impossible d'ajouter le vehicule.";
                 }
             }
+        } elseif ($formType === 'update_vehicule') {
+            $immat = strtoupper(trim($data['immatriculation'] ?? ''));
+            $prix = filter_var(
+                $data['prix_jour_centimes'] ?? '',
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 20000, 'max_range' => 80000]]
+            );
+
+            if ($prix === false) {
+                $errors['prix_jour_centimes'] = "prix doit etre entre 20000 et 80000 centimes";
+            }
+
+            if (empty($errors)) {
+                try {
+                    $stmt = $pdo->prepare(
+                        "UPDATE VEHICULES
+                         SET MARQUE = :marque, MODELE = :modele, PRIX_JOUR_CENTIMES = :prix
+                         WHERE IMMATRICULATION = :immat"
+                    );
+                    $stmt->execute([
+                        ':immat' => $immat,
+                        ':marque' => trim($data['marque'] ?? ''),
+                        ':modele' => trim($data['modele'] ?? ''),
+                        ':prix' => $prix,
+                    ]);
+                    $message = "Vehicule mis a jour !";
+                } catch (PDOException $e) {
+                    error_log($e->getMessage());
+                    $errors['db'] = "Impossible de mettre a jour le vehicule.";
+                }
+            }
         } elseif ($formType === 'delete_client') {
             $tel = trim($data['telephone'] ?? '');
             try {
@@ -133,7 +196,16 @@
         }
     }
 
-    $clients = $pdo->query("SELECT * FROM CLIENTS ORDER BY NOM")->fetchAll();
+    $search = trim($_GET['q'] ?? '');
+    if ($search !== '') {
+        $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+        $stmt = $pdo->prepare("SELECT * FROM CLIENTS WHERE NOM LIKE :q OR PRENOM LIKE :q ORDER BY NOM");
+        $stmt->execute([':q' => '%' . $escaped . '%']);
+        $clients = $stmt->fetchAll();
+    } else {
+        $clients = $pdo->query("SELECT * FROM CLIENTS ORDER BY NOM")->fetchAll();
+    }
+
     $vehicules = $pdo->query("SELECT * FROM VEHICULES ORDER BY IMMATRICULATION")->fetchAll();
 ?>
 <!DOCTYPE html>
@@ -171,12 +243,28 @@
             </div>
         <?php endif; ?>
 
+        <form method="GET" action="" class="my-4 flex gap-2">
+            <input type="text" name="q" value="<?php echo htmlspecialchars($search, ENT_QUOTES, 'UTF-8'); ?>" placeholder="Rechercher un client..." class="border px-2 py-1">
+            <button type="submit" class="border px-3 py-1">Chercher</button>
+        </form>
+
         <table class="w-full border my-4">
             <?php foreach ($clients as $c): ?>
                 <tr>
                     <td class="border p-2"><?php echo htmlspecialchars($c['TELEPHONE'], ENT_QUOTES, 'UTF-8'); ?></td>
                     <td class="border p-2"><?php echo htmlspecialchars($c['NOM'], ENT_QUOTES, 'UTF-8'); ?></td>
                     <td class="border p-2"><?php echo htmlspecialchars($c['PRENOM'], ENT_QUOTES, 'UTF-8'); ?></td>
+                    <td class="border p-2">
+                        <form method="POST" action="" class="flex gap-1">
+                            <input type="hidden" name="form_type" value="update_client">
+                            <input type="hidden" name="telephone" value="<?php echo htmlspecialchars($c['TELEPHONE'], ENT_QUOTES, 'UTF-8'); ?>">
+                            <input type="text" name="nom" value="<?php echo htmlspecialchars($c['NOM'], ENT_QUOTES, 'UTF-8'); ?>" class="border px-1 w-28">
+                            <input type="text" name="prenom" value="<?php echo htmlspecialchars($c['PRENOM'], ENT_QUOTES, 'UTF-8'); ?>" class="border px-1 w-28">
+                            <input type="text" name="ville" value="<?php echo htmlspecialchars((string) ($c['VILLE'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" placeholder="Ville" class="border px-1 w-24">
+                            <input type="text" name="remarque" value="<?php echo htmlspecialchars((string) ($c['REMARQUE'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" placeholder="Remarque" class="border px-1 w-28">
+                            <button type="submit" class="border px-2">Modifier</button>
+                        </form>
+                    </td>
                     <td class="border p-2">
                         <form method="POST" action="">
                             <input type="hidden" name="form_type" value="delete_client">
@@ -192,9 +280,16 @@
             <?php foreach ($vehicules as $v): ?>
                 <tr>
                     <td class="border p-2"><?php echo htmlspecialchars($v['IMMATRICULATION'], ENT_QUOTES, 'UTF-8'); ?></td>
-                    <td class="border p-2"><?php echo htmlspecialchars($v['MARQUE'], ENT_QUOTES, 'UTF-8'); ?></td>
-                    <td class="border p-2"><?php echo htmlspecialchars($v['MODELE'], ENT_QUOTES, 'UTF-8'); ?></td>
-                    <td class="border p-2"><?php echo htmlspecialchars((string) $v['PRIX_JOUR_CENTIMES'], ENT_QUOTES, 'UTF-8'); ?></td>
+                    <td class="border p-2">
+                        <form method="POST" action="" class="flex gap-1">
+                            <input type="hidden" name="form_type" value="update_vehicule">
+                            <input type="hidden" name="immatriculation" value="<?php echo htmlspecialchars($v['IMMATRICULATION'], ENT_QUOTES, 'UTF-8'); ?>">
+                            <input type="text" name="marque" value="<?php echo htmlspecialchars($v['MARQUE'], ENT_QUOTES, 'UTF-8'); ?>" class="border px-1 w-24">
+                            <input type="text" name="modele" value="<?php echo htmlspecialchars($v['MODELE'], ENT_QUOTES, 'UTF-8'); ?>" class="border px-1 w-28">
+                            <input type="number" name="prix_jour_centimes" value="<?php echo htmlspecialchars((string) $v['PRIX_JOUR_CENTIMES'], ENT_QUOTES, 'UTF-8'); ?>" class="border px-1 w-28">
+                            <button type="submit" class="border px-2">Modifier</button>
+                        </form>
+                    </td>
                     <td class="border p-2">
                         <form method="POST" action="">
                             <input type="hidden" name="form_type" value="delete_vehicule">
