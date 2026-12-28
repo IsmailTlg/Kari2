@@ -1,5 +1,5 @@
 <?php
-    // Validation and insert part
+    // Validation, insert, and delete part
     require_once __DIR__ . '/../config/db.php';
 
     $errors = [];
@@ -98,6 +98,38 @@
                     $errors['db'] = "Impossible d'ajouter le vehicule.";
                 }
             }
+        } elseif ($formType === 'delete_client') {
+            $tel = trim($data['telephone'] ?? '');
+            try {
+                $check = $pdo->prepare("SELECT COUNT(*) FROM RESERVATIONS WHERE TELEPHONE_CLIENT = :tel");
+                $check->execute([':tel' => $tel]);
+                if ((int) $check->fetchColumn() > 0) {
+                    $errors['delete'] = "Suppression refusee : ce client a des reservations.";
+                } else {
+                    $del = $pdo->prepare("DELETE FROM CLIENTS WHERE TELEPHONE = :tel");
+                    $del->execute([':tel' => $tel]);
+                    $message = "Client supprime !";
+                }
+            } catch (PDOException $e) {
+                error_log($e->getMessage());
+                $errors['db'] = "Impossible de supprimer le client.";
+            }
+        } elseif ($formType === 'delete_vehicule') {
+            $immat = strtoupper(trim($data['immatriculation'] ?? ''));
+            try {
+                $check = $pdo->prepare("SELECT COUNT(*) FROM RESERVATIONS WHERE IMMATRICULATION = :immat");
+                $check->execute([':immat' => $immat]);
+                if ((int) $check->fetchColumn() > 0) {
+                    $errors['delete'] = "Suppression refusee : ce vehicule a des reservations.";
+                } else {
+                    $del = $pdo->prepare("DELETE FROM VEHICULES WHERE IMMATRICULATION = :immat");
+                    $del->execute([':immat' => $immat]);
+                    $message = "Vehicule supprime !";
+                }
+            } catch (PDOException $e) {
+                error_log($e->getMessage());
+                $errors['db'] = "Impossible de supprimer le vehicule.";
+            }
         }
     }
 
@@ -145,6 +177,13 @@
                     <td class="border p-2"><?php echo htmlspecialchars($c['TELEPHONE'], ENT_QUOTES, 'UTF-8'); ?></td>
                     <td class="border p-2"><?php echo htmlspecialchars($c['NOM'], ENT_QUOTES, 'UTF-8'); ?></td>
                     <td class="border p-2"><?php echo htmlspecialchars($c['PRENOM'], ENT_QUOTES, 'UTF-8'); ?></td>
+                    <td class="border p-2">
+                        <form method="POST" action="">
+                            <input type="hidden" name="form_type" value="delete_client">
+                            <input type="hidden" name="telephone" value="<?php echo htmlspecialchars($c['TELEPHONE'], ENT_QUOTES, 'UTF-8'); ?>">
+                            <button type="submit">Supprimer</button>
+                        </form>
+                    </td>
                 </tr>
             <?php endforeach; ?>
         </table>
@@ -156,6 +195,13 @@
                     <td class="border p-2"><?php echo htmlspecialchars($v['MARQUE'], ENT_QUOTES, 'UTF-8'); ?></td>
                     <td class="border p-2"><?php echo htmlspecialchars($v['MODELE'], ENT_QUOTES, 'UTF-8'); ?></td>
                     <td class="border p-2"><?php echo htmlspecialchars((string) $v['PRIX_JOUR_CENTIMES'], ENT_QUOTES, 'UTF-8'); ?></td>
+                    <td class="border p-2">
+                        <form method="POST" action="">
+                            <input type="hidden" name="form_type" value="delete_vehicule">
+                            <input type="hidden" name="immatriculation" value="<?php echo htmlspecialchars($v['IMMATRICULATION'], ENT_QUOTES, 'UTF-8'); ?>">
+                            <button type="submit">Supprimer</button>
+                        </form>
+                    </td>
                 </tr>
             <?php endforeach; ?>
         </table>
