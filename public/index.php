@@ -1,56 +1,108 @@
 <?php
-    // Validation part
+    // Validation and insert part
     require_once __DIR__ . '/../config/db.php';
 
     $errors = [];
-    $empty = false;
+    $message = '';
     $pdo = db();
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        $errors = [];
         $data = $_POST;
+        $formType = $data['form_type'] ?? '';
         $nomRegex = '/^[\p{L}\s\'-]{2,40}$/u';
         $telRegex = '/^06[0-9]{8}$/';
         $immatRegex = '/^[0-9]{1,5}-[A-Z]-[0-9]{1,2}$/';
 
-        if (isset($data['form_type']) && $data['form_type'] === 'client') {
-            if (trim($data['nom'] ?? '') == '') {
+        if ($formType === 'client') {
+            $nom = trim($data['nom'] ?? '');
+            $prenom = trim($data['prenom'] ?? '');
+            $tel = trim($data['telephone'] ?? '');
+
+            if ($nom === '') {
                 $errors['nom'] = "nom vide !";
-            } elseif (!preg_match($nomRegex, $data['nom'])) {
+            } elseif (!preg_match($nomRegex, $nom)) {
                 $errors['nom'] = "nom doit etre entre 2 et 40 caracteres!";
             }
 
-            if (trim($data['prenom'] ?? '') == '') {
+            if ($prenom === '') {
                 $errors['prenom'] = "prenom vide !";
-            } elseif (!preg_match($nomRegex, $data['prenom'])) {
+            } elseif (!preg_match($nomRegex, $prenom)) {
                 $errors['prenom'] = "prenom doit etre entre 2 et 40 caracteres!";
             }
 
-            if (trim($data['telephone'] ?? '') == '') {
+            if ($tel === '') {
                 $errors['telephone'] = "numero de telephone est vide !";
-            } elseif (!preg_match($telRegex, $data['telephone'])) {
+            } elseif (!preg_match($telRegex, $tel)) {
                 $errors['telephone'] = "numero Telephone doit etre sous form 06XXXXXXXX";
             }
-        } else {
-            if (trim($data['immatriculation'] ?? '') == '') {
-                $errors['immatriculation'] = "immatriculation vide !";
-            } elseif (!preg_match($immatRegex, $data['immatriculation'])) {
-                $errors['immatriculation'] = "immatriculation doit etre avoir la form '12345-A-6'";
-            }
 
-            $validePrix = filter_var(
+            if (empty($errors)) {
+                try {
+                    $stmt = $pdo->prepare(
+                        "INSERT INTO CLIENTS (TELEPHONE, NOM, PRENOM, EMAIL, VILLE, DATE_PERMIS, SOURCE, REMARQUE)
+                         VALUES (:tel, :nom, :prenom, :email, :ville, :date_permis, :source, :remarque)"
+                    );
+                    $stmt->execute([
+                        ':tel' => $tel,
+                        ':nom' => $nom,
+                        ':prenom' => $prenom,
+                        ':email' => trim($data['email'] ?? '') !== '' ? trim($data['email']) : null,
+                        ':ville' => trim($data['ville'] ?? '') !== '' ? trim($data['ville']) : null,
+                        ':date_permis' => trim($data['date_permis'] ?? '') !== '' ? trim($data['date_permis']) : null,
+                        ':source' => trim($data['source'] ?? '') !== '' ? trim($data['source']) : null,
+                        ':remarque' => trim($data['remarque'] ?? '') !== '' ? trim($data['remarque']) : null,
+                    ]);
+                    $message = "Client ajoute !";
+                } catch (PDOException $e) {
+                    error_log($e->getMessage());
+                    $errors['db'] = "Impossible d'ajouter le client.";
+                }
+            }
+        } elseif ($formType === 'vehicule') {
+            $immat = strtoupper(trim($data['immatriculation'] ?? ''));
+            $prix = filter_var(
                 $data['prix_jour_centimes'] ?? '',
                 FILTER_VALIDATE_INT,
                 ['options' => ['min_range' => 20000, 'max_range' => 80000]]
             );
 
-            if ($validePrix === false) {
+            if ($immat === '') {
+                $errors['immatriculation'] = "immatriculation vide !";
+            } elseif (!preg_match($immatRegex, $immat)) {
+                $errors['immatriculation'] = "immatriculation doit etre avoir la form '12345-A-6'";
+            }
+
+            if ($prix === false) {
                 $errors['prix_jour_centimes'] = "prix doit etre entre 20000 et 80000 centimes";
             }
-        }
 
-        $empty = empty($errors);
+            if (empty($errors)) {
+                try {
+                    $stmt = $pdo->prepare(
+                        "INSERT INTO VEHICULES (IMMATRICULATION, MARQUE, MODELE, ANNEE, CARBURANT, COULEUR, PRIX_JOUR_CENTIMES, KILOMETRAGE)
+                         VALUES (:immat, :marque, :modele, :annee, :carburant, :couleur, :prix, :km)"
+                    );
+                    $stmt->execute([
+                        ':immat' => $immat,
+                        ':marque' => trim($data['marque'] ?? ''),
+                        ':modele' => trim($data['modele'] ?? ''),
+                        ':annee' => (int) ($data['annee'] ?? 2024),
+                        ':carburant' => trim($data['carburant'] ?? ''),
+                        ':couleur' => trim($data['couleur'] ?? ''),
+                        ':prix' => $prix,
+                        ':km' => (int) ($data['kilometrage'] ?? 0),
+                    ]);
+                    $message = "Vehicule ajoute !";
+                } catch (PDOException $e) {
+                    error_log($e->getMessage());
+                    $errors['db'] = "Impossible d'ajouter le vehicule.";
+                }
+            }
+        }
     }
+
+    $clients = $pdo->query("SELECT * FROM CLIENTS ORDER BY NOM")->fetchAll();
+    $vehicules = $pdo->query("SELECT * FROM VEHICULES ORDER BY IMMATRICULATION")->fetchAll();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -75,19 +127,42 @@
             <button id="ajoutV">Ajouter Vehicule</button>
         </section>
 
+        <?php if ($message !== ''): ?>
+            <p class="p-3 my-2 bg-emerald-100"><?php echo htmlspecialchars($message, ENT_QUOTES, 'UTF-8'); ?></p>
+        <?php endif; ?>
+
+        <?php if (!empty($errors)): ?>
+            <div class="p-3 my-2 bg-red-100">
+                <?php foreach ($errors as $a): ?>
+                    <?php echo htmlspecialchars($a, ENT_QUOTES, 'UTF-8'); ?><br>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+
+        <table class="w-full border my-4">
+            <?php foreach ($clients as $c): ?>
+                <tr>
+                    <td class="border p-2"><?php echo htmlspecialchars($c['TELEPHONE'], ENT_QUOTES, 'UTF-8'); ?></td>
+                    <td class="border p-2"><?php echo htmlspecialchars($c['NOM'], ENT_QUOTES, 'UTF-8'); ?></td>
+                    <td class="border p-2"><?php echo htmlspecialchars($c['PRENOM'], ENT_QUOTES, 'UTF-8'); ?></td>
+                </tr>
+            <?php endforeach; ?>
+        </table>
+
+        <table class="w-full border my-4">
+            <?php foreach ($vehicules as $v): ?>
+                <tr>
+                    <td class="border p-2"><?php echo htmlspecialchars($v['IMMATRICULATION'], ENT_QUOTES, 'UTF-8'); ?></td>
+                    <td class="border p-2"><?php echo htmlspecialchars($v['MARQUE'], ENT_QUOTES, 'UTF-8'); ?></td>
+                    <td class="border p-2"><?php echo htmlspecialchars($v['MODELE'], ENT_QUOTES, 'UTF-8'); ?></td>
+                    <td class="border p-2"><?php echo htmlspecialchars((string) $v['PRIX_JOUR_CENTIMES'], ENT_QUOTES, 'UTF-8'); ?></td>
+                </tr>
+            <?php endforeach; ?>
+        </table>
+
         <dialog id="Cdialogue" class="fixed inset-0 m-auto w-2/3 p-6 rounded-sm shadow-2xl">
             <form action="" method="POST" id="formC" class="flex flex-col gap-4 justify-between w-full">
                 <input type="hidden" name="form_type" value="client">
-                <h3 id="errorsLabel">
-                    <?php
-                    if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$empty) {
-                        echo "Erreurs: <br>";
-                        foreach ($errors as $a) {
-                            echo htmlspecialchars($a, ENT_QUOTES, 'UTF-8') . "<br>";
-                        }
-                    }
-                    ?>
-                </h3>
                 <input type="text" placeholder="Nom..." name="nom" class="px-2 w-full h-10 border-2 rounded-sm shadow-sm border-cyan-400">
                 <input type="text" name="prenom" placeholder="Prenom..." class="px-2 w-full h-10 border-2 rounded-sm shadow-sm border-cyan-400">
                 <input type="text" name="telephone" placeholder="Telephone..." class="px-2 w-full h-10 border-2 rounded-sm shadow-sm border-cyan-400" maxlength="12">
