@@ -6,7 +6,8 @@ function db(){
     $password = '123456';
     $options = [
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_EMULATE_PREPARES => false
     ];
     $dsn = "mysql:host=$host;dbname=$db;charset=utf8mb4;";
     try{
@@ -26,7 +27,6 @@ function redirect(string $url, int $statusCode = 302):never {
     exit;
 }
 
-function e(string $value):string {
-    return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+function e(mixed $value):string {
+    return htmlspecialchars((string) ($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
-db();
